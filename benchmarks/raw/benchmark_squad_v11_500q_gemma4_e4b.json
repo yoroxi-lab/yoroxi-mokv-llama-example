@@ -1,0 +1,55 @@
+{
+  "model": "Gemma-4-E4B-it-Q4_K_M",
+  "articles": 48,
+  "questions": 500,
+  "total_cpp_s": 500.5,
+  "dense_r1": "369/500",
+  "zgate_r1": "366/500",
+  "results": [
+    {
+      "condition": "1_no_memory",
+      "substring_acc": "73/500 (14.6%)",
+      "mean_f1": 7.8,
+      "unrelated_fp": "\u2014",
+      "mean_ptok": 26.8,
+      "mean_mount_ms": 0.0,
+      "wall_500q_s": 109.79
+    },
+    {
+      "condition": "2_dense_embedding_rag",
+      "substring_acc": "363/500 (72.6%)",
+      "mean_f1": 28.4,
+      "unrelated_fp": "\u2014",
+      "mean_ptok": 188.7,
+      "mean_mount_ms": 0.0,
+      "wall_500q_s": 126.14
+    },
+    {
+      "condition": "3_mokv_lexical_kv",
+      "substring_acc": "332/500 (66.4%)",
+      "mean_f1": 47.5,
+      "unrelated_fp": "19/20",
+      "mean_ptok": 26.8,
+      "mean_mount_ms": 13.67,
+      "wall_500q_s": 78.7
+    },
+    {
+      "condition": "4_mokv_dense_kv",
+      "substring_acc": "331/500 (66.2%)",
+      "mean_f1": 44.8,
+      "unrelated_fp": "20/20",
+      "mean_ptok": 26.8,
+      "mean_mount_ms": 7.82,
+      "wall_500q_s": 78.89
+    },
+    {
+      "condition": "5_mokv_dense_zgate_kv",
+      "substring_acc": "331/500 (66.2%)",
+      "mean_f1": 44.4,
+      "unrelated_fp": "6/20",
+      "mean_ptok": 26.8,
+      "mean_mount_ms": 7.61,
+      "wall_500q_s": 79.58
+    }
+  ]
+}

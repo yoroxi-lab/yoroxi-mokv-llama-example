@@ -5,6 +5,8 @@
 **Native C++20 MoKV (Mixture of KV) + $O(L)$ Block Prefill integrated with upstream [`llama.cpp`](https://github.com/ggml-org/llama.cpp)** — zero patches to `llama.cpp` internals, built purely on `libllama`'s public C API!
 
 > **Upstream Contributions Welcome**: This reference implementation is MIT-licensed. If you are interested in bringing native MoKV support (e.g., into `llama-server` or `llama-cli`) to upstream `llama.cpp`, you are welcome to submit a PR upstream at your own discretion (attribution to `yoroxi-mokv` is appreciated).
+>
+> **Storage Format Note**: `mokv-llama` persists expert snapshots as `.mokv_kv` using `llama.cpp`'s native `llama_state_seq_save_file` API (separate from Python `yoroxi-mokv`'s `YRNKV002` `.mokv` binary format).
 
 ---
 
@@ -92,9 +94,23 @@ Raw JSONs: [`benchmarks/raw/benchmark_qwen3_0.6b.json`](benchmarks/raw/benchmark
 | | `2_rag_prompt` (same router) | 20/20 (100%) | 1/10 | 36.27 (+71%) | 0.83 ms | 0.00 ms | 79.83 tok/s | 2.47 s |
 | | **`3_mokv_on` (`.mokv_kv`)** | **20/20 (100%)** | 1/10 | **21.27 (+0%)** | **0.82 ms** | **4.45 ms** | **83.70 tok/s (fastest)** | **2.94 s** |
 
-*(Note: `1/10` unrelated FP is identical between `2_rag_prompt` and `3_mokv_on` because both use the exact same C++ router. On `Gemma-4-E4B-it-Q4_K_M`, `3_mokv_on` matches `20/20 (100%)` recall at `+0` prompt tokens with **higher decode throughput (`83.70` vs `79.83 tok/s`)** than prompt-injected RAG.)*
+*(Note: On 1-sentence 15-token facts, prompt-RAG adds only `+15` tokens, so `4.45 ms` mount overhead and slightly more verbose answers make total wall time `2.94 s` vs `2.47 s` despite MoKV's faster decode throughput `83.70` vs `79.83 tok/s`. On real multi-sentence paragraphs below, MoKV is **`1.60×` faster in total wall time**.)*
 
-### 3. $O(L)$ `--block-prefill` (`Gemma-4-E4B-it-Q4_K_M`, 20 Blocks)
+### 3. Unbiased Public Dataset — 48-Article 500-Q Stanford SQuAD v1.1 (`Gemma-4-E4B-it-Q4_K_M`, 2,560 C++ GPU Queries)
+
+Raw JSON: [`benchmarks/raw/benchmark_squad_v11_500q_gemma4_e4b.json`](benchmarks/raw/benchmark_squad_v11_500q_gemma4_e4b.json)
+
+| Condition | Substring Acc (500 Q) | Token F1 | Unrelated FP (20 Q) | Mean Prompt Tok | Mean Mount | 500-Q Wall Time |
+|---|---:|---:|---:|---:|---:|---:|
+| `1_no_memory` | `73/500 (14.6%)` | `7.8` | — | `26.8` | `0.00 ms` | `109.79 s` |
+| `2_dense_embedding_rag` (`all-MiniLM-L6-v2` text) | **`363/500 (72.6%)`** | `28.4` | — | `188.7` (`+604%`) | `0.00 ms` | `126.14 s` |
+| **`3_mokv_lexical_kv`** (C++ `MoKVRouter` → KV) | `332/500 (66.4%)` | **`47.5` (`+19.1`)** | `19/20`\* | **`26.8` (`+0%`)** | `13.67 ms` | **`78.70 s` (`1.60×` faster)** |
+| **`4_mokv_dense_kv`** (`all-MiniLM-L6-v2` → KV) | `331/500 (66.2%)` | **`44.8` (`+16.4`)** | `20/20` | **`26.8` (`+0%`)** | `7.82 ms` | **`78.89 s` (`1.60×` faster)** |
+| **`5_mokv_dense_zgate_kv`** (Dense + Z-Gate → KV) | `331/500 (66.2%)` | **`44.4` (`+16.0`)** | **`6/20` (`-70%`)** | **`26.8` (`+0%`)** | **`7.61 ms`** | **`79.58 s` (`1.59×` faster)** |
+
+*(\*Across 500 Wikipedia paragraphs spanning all 48 articles — zero article-order bias — MoKV runs **`1.60×` faster than Dense Embedding RAG** and beats it by **`+16.0..+19.1` Token F1** at `+0` prompt tokens, while Dense RAG retains a `+6.2%` edge on Substring Accuracy. Adding a Z-Gate to Dense retrieval cuts unrelated-query false positives by **`-70%` (`20/20 → 6/20`)** with zero accuracy loss. The minimal C++ lexical router does not yet include Python `yoroxi-mokv`'s `log10(N)` `min_raw` floor, which causes `19/20` lexical FP when general-knowledge nouns appear across 500 Wikipedia paragraphs.)*
+
+### 4. $O(L)$ `--block-prefill` (`Gemma-4-E4B-it-Q4_K_M`, 20 Blocks)
 
 - Encoded 20 fixed `256`-token blocks with a mid-document needle (`Reactor Solis-88 → 412 seconds`).
 - Query at **`ptok = 24` (`+0` context tokens)**, **`mount = 7.63 ms`**, **`experts = 1`** → **`412 seconds.` (✓)**!

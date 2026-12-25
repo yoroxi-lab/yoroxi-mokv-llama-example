@@ -217,7 +217,14 @@ int main(int argc, char** argv) {
     }
 
     if (model_path.empty()) {
-        std::cerr << "Usage: mokv-llama --model <path.gguf> [--demo | --bench [--top-k K] [--kv-cap C] [--bench-out out.json] | --block-prefill <file> --prompt <q>]\n";
+        std::cerr << "Usage: mokv-llama --model <path.gguf> [--store <dir>] [--ngl N] [--max-tokens N]\n"
+                  << "  Modes: [--demo | --bench [--top-k K] [--kv-cap C] [--bench-out out.json]\n"
+                  << "          | --block-prefill <file> --prompt <q>\n"
+                  << "          | --docs-tsv <docs.tsv> --queries-tsv <queries.tsv> [--top-k K] [--kv-cap C]]\n";
+        return 1;
+    }
+    if (run_tsv_eval && (docs_tsv.empty() || queries_tsv.empty())) {
+        std::cerr << "Error: --docs-tsv and --queries-tsv must both be specified together.\n";
         return 1;
     }
 
@@ -225,7 +232,7 @@ int main(int argc, char** argv) {
     rcfg.top_k = top_k;
     mokv::MoKVLlamaEngine eng(model_path, store_dir, 4096, n_gpu_layers, rcfg, kv_cap);
 
-    if (run_tsv_eval && !docs_tsv.empty() && !queries_tsv.empty()) {
+    if (run_tsv_eval) {
         // Generic TSV batch evaluator:
         // docs_tsv:    idx \t text
         // queries_tsv: cond \t mode(off|auto|forced) \t forced_doc_idx(-1 if none) \t prompt
@@ -233,16 +240,27 @@ int main(int argc, char** argv) {
         std::vector<std::string> doc_ids;
         {
             std::ifstream dfs(docs_tsv);
+            if (!dfs) {
+                std::cerr << "Error: failed to open docs TSV: " << docs_tsv << "\n";
+                return 1;
+            }
             std::string line;
             while (std::getline(dfs, line)) {
                 auto tab = line.find('\t');
                 if (tab == std::string::npos) continue;
                 std::string text = line.substr(tab + 1);
+                for (size_t pos = 0; (pos = text.find("\\n", pos)) != std::string::npos; pos += 1) {
+                    text.replace(pos, 2, "\n");
+                }
                 doc_ids.push_back(eng.remember(text, "d_" + std::to_string(doc_ids.size()), "eval"));
             }
         }
         std::cerr << "Encoded " << doc_ids.size() << " docs into .mokv_kv\n";
         std::ifstream qfs(queries_tsv);
+        if (!qfs) {
+            std::cerr << "Error: failed to open queries TSV: " << queries_tsv << "\n";
+            return 1;
+        }
         std::string line;
         while (std::getline(qfs, line)) {
             std::vector<std::string> cols;
