@@ -4,6 +4,8 @@
 
 **Native C++20 MoKV (Mixture of KV) + $O(L)$ Block Prefill integrated with upstream [`llama.cpp`](https://github.com/ggml-org/llama.cpp)** — zero patches to `llama.cpp` internals, built purely on `libllama`'s public C API!
 
+> **Upstream Contributions Welcome**: This reference implementation is MIT-licensed. If you are interested in bringing native MoKV support (e.g., into `llama-server` or `llama-cli`) to upstream `llama.cpp`, you are welcome to submit a PR upstream at your own discretion (attribution to `yoroxi-mokv` is appreciated).
+
 ---
 
 ## How It Works (Zero-Patch Upstream `llama.cpp` Integration)
@@ -21,8 +23,14 @@
 
 ## Build (CUDA / Metal / Vulkan / CPU)
 
+`third_party/llama.cpp` is pinned as a Git submodule to the verified upstream commit [`5090ef28`](https://github.com/ggml-org/llama.cpp/commit/5090ef2882aa8c665218b633b840ef48afd186c0) (CMake also falls back to fetching this exact commit automatically if cloned without `--recursive`).
+
 ```bash
-# CUDA build (automatically fetches upstream llama.cpp, or pass -DLLAMA_CPP_DIR=/path/to/llama.cpp)
+# Clone with pinned upstream llama.cpp submodule
+git clone --recursive https://github.com/yoroxi-lab/yoroxi-mokv-llama-example.git
+cd yoroxi-mokv-llama-example
+
+# CUDA build (or pass -DLLAMA_CPP_DIR=/path/to/existing/llama.cpp)
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON
 cmake --build build --target mokv-llama -j
 
@@ -45,7 +53,10 @@ cmake --build build --target mokv-llama -j
 # 3) O(L) Block Prefill on any long file + query at +0 prompt tokens
 ./build/mokv-llama --model /path/to/model.gguf --block-prefill ./long_doc.txt --prompt "What is the melting point?"
 
-# 4) Interactive REPL (/remember, /forget, /list, /quit)
+# 4) Batch TSV evaluation (used by large-scale SQuAD / SpecPrefill harnesses)
+./build/mokv-llama --model /path/to/model.gguf --docs-tsv docs.tsv --queries-tsv queries.tsv --top-k 1 --kv-cap 1024
+
+# 5) Interactive REPL (/remember, /forget, /list, /quit)
 ./build/mokv-llama --model /path/to/model.gguf
 ```
 

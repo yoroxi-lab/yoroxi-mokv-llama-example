@@ -86,6 +86,7 @@ public:
         : cfg_(cfg), decoder_(std::move(dec)) {}
 
     void set_decoder(TokenDecoder dec) { decoder_ = std::move(dec); }
+    void set_top_k(int k) { cfg_.top_k = k; }
 
     std::unordered_set<int32_t> extract_content_tokens(const std::vector<int32_t>& ids) const {
         std::unordered_set<int32_t> out;

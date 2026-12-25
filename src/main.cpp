@@ -190,9 +190,14 @@ int main(int argc, char** argv) {
     std::string prompt;
     int max_tokens = 24;
     int n_gpu_layers = 99;
+    int top_k = 1;
+    int kv_cap = 1024;
     bool run_demo = false;
     bool run_bench = false;
+    bool run_tsv_eval = false;
     std::string bench_out;
+    std::string docs_tsv;
+    std::string queries_tsv;
 
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
@@ -202,17 +207,76 @@ int main(int argc, char** argv) {
         else if (a == "--prompt" && i + 1 < argc) prompt = argv[++i];
         else if (a == "--max-tokens" && i + 1 < argc) max_tokens = std::stoi(argv[++i]);
         else if (a == "--ngl" && i + 1 < argc) n_gpu_layers = std::stoi(argv[++i]);
+        else if (a == "--top-k" && i + 1 < argc) top_k = std::stoi(argv[++i]);
+        else if (a == "--kv-cap" && i + 1 < argc) kv_cap = std::stoi(argv[++i]);
         else if (a == "--demo") run_demo = true;
         else if (a == "--bench") run_bench = true;
         else if (a == "--bench-out" && i + 1 < argc) bench_out = argv[++i];
+        else if (a == "--docs-tsv" && i + 1 < argc) { docs_tsv = argv[++i]; run_tsv_eval = true; }
+        else if (a == "--queries-tsv" && i + 1 < argc) { queries_tsv = argv[++i]; run_tsv_eval = true; }
     }
 
     if (model_path.empty()) {
-        std::cerr << "Usage: mokv-llama --model <path.gguf> [--demo | --bench [--bench-out out.json] | --block-prefill <file> --prompt <q>]\n";
+        std::cerr << "Usage: mokv-llama --model <path.gguf> [--demo | --bench [--top-k K] [--kv-cap C] [--bench-out out.json] | --block-prefill <file> --prompt <q>]\n";
         return 1;
     }
 
-    mokv::MoKVLlamaEngine eng(model_path, store_dir, 4096, n_gpu_layers);
+    mokv::RouterConfig rcfg;
+    rcfg.top_k = top_k;
+    mokv::MoKVLlamaEngine eng(model_path, store_dir, 4096, n_gpu_layers, rcfg, kv_cap);
+
+    if (run_tsv_eval && !docs_tsv.empty() && !queries_tsv.empty()) {
+        // Generic TSV batch evaluator:
+        // docs_tsv:    idx \t text
+        // queries_tsv: cond \t mode(off|auto|forced) \t forced_doc_idx(-1 if none) \t prompt
+        // Outputs one TSV line per query: cond \t ptok \t prefill_ms \t mount_ms \t decode_ms \t gen_tok \t experts \t text_escaped
+        std::vector<std::string> doc_ids;
+        {
+            std::ifstream dfs(docs_tsv);
+            std::string line;
+            while (std::getline(dfs, line)) {
+                auto tab = line.find('\t');
+                if (tab == std::string::npos) continue;
+                std::string text = line.substr(tab + 1);
+                doc_ids.push_back(eng.remember(text, "d_" + std::to_string(doc_ids.size()), "eval"));
+            }
+        }
+        std::cerr << "Encoded " << doc_ids.size() << " docs into .mokv_kv\n";
+        std::ifstream qfs(queries_tsv);
+        std::string line;
+        while (std::getline(qfs, line)) {
+            std::vector<std::string> cols;
+            size_t start = 0;
+            for (int c = 0; c < 3; ++c) {
+                auto t = line.find('\t', start);
+                if (t == std::string::npos) break;
+                cols.push_back(line.substr(start, t - start));
+                start = t + 1;
+            }
+            cols.push_back(line.substr(start));
+            if (cols.size() < 4) continue;
+            const std::string& cond = cols[0];
+            const std::string& mode = cols[1];
+            int fidx = std::stoi(cols[2]);
+            std::string qprompt = cols[3];
+            // Unescape literal \n
+            for (size_t pos = 0; (pos = qprompt.find("\\n", pos)) != std::string::npos; pos += 1) {
+                qprompt.replace(pos, 2, "\n");
+            }
+            std::vector<std::string> forced;
+            if (mode == "forced" && fidx >= 0 && fidx < static_cast<int>(doc_ids.size())) {
+                forced.push_back(doc_ids[static_cast<size_t>(fidx)]);
+            }
+            bool mokv_on = (mode == "auto" || mode == "forced");
+            auto r = eng.generate(qprompt, max_tokens, mokv_on, "eval", forced);
+            std::string clean = r.text;
+            for (char& ch : clean) { if (ch == '\n' || ch == '\r' || ch == '\t') ch = ' '; }
+            std::cout << cond << "\t" << r.prompt_tokens << "\t" << r.prefill_ms << "\t"
+                      << r.mount_ms << "\t" << r.decode_ms << "\t" << r.completion_tokens << "\t"
+                      << r.used_experts.size() << "\t" << clean << "\n";
+        }
+        return 0;
+    }
 
     if (run_bench) {
         run_benchmark(eng, model_path, bench_out, max_tokens);

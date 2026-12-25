@@ -4,6 +4,8 @@
 
 **上流 [`llama.cpp`](https://github.com/ggml-org/llama.cpp) の公開 C API のみで動作する、ネイティブ C++20 MoKV（Mixture of KV）＋ $O(L)$ ブロック Prefill の参考実装**です（`llama.cpp` 本体へのフォークパッチ不要！）。
 
+> **上流への PR・統合について**: 本プロジェクトは MIT ライセンスで公開しています。もし興味のある方がいれば、ご自身の責任のうえ上流 `llama.cpp`（例：`llama-server` や `llama-cli` へのネイティブ統合など）へ PR を出していただいて構いません（`yoroxi-mokv` へのクレジット表記を歓迎します）。
+
 ---
 
 ## 仕組み（パッチ不要・上流 `llama.cpp` ネイティブ統合）
@@ -21,8 +23,14 @@
 
 ## ビルド方法（CUDA / Metal / Vulkan / CPU）
 
+`third_party/llama.cpp` は動作確認済みの上流コミット [`5090ef28`](https://github.com/ggml-org/llama.cpp/commit/5090ef2882aa8c665218b633b840ef48afd186c0) に Git submodule で固定されています（`--recursive` なしで clone した場合も CMake が同じコミットを自動取得します）。
+
 ```bash
-# CUDA ビルド（上流 llama.cpp を自動取得、既存ローカル利用時は -DLLAMA_CPP_DIR=/path/to/llama.cpp）
+# 検証済み llama.cpp submodule 付きで clone
+git clone --recursive https://github.com/yoroxi-lab/yoroxi-mokv-llama-example.git
+cd yoroxi-mokv-llama-example
+
+# CUDA ビルド（既存ローカル利用時は -DLLAMA_CPP_DIR=/path/to/llama.cpp）
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON
 cmake --build build --target mokv-llama -j
 
@@ -45,7 +53,10 @@ cmake --build build --target mokv-llama -j
 # 3) 任意の長文ファイルに対する O(L) ブロック Prefill ＋ +0 トークン質問
 ./build/mokv-llama --model /path/to/model.gguf --block-prefill ./long_doc.txt --prompt "What is the melting point?"
 
-# 4) 対話 REPL（/remember, /forget, /list, /quit）
+# 4) TSV バッチ評価（大規模 SQuAD / SpecPrefill 検証ハーネスから利用）
+./build/mokv-llama --model /path/to/model.gguf --docs-tsv docs.tsv --queries-tsv queries.tsv --top-k 1 --kv-cap 1024
+
+# 5) 対話 REPL（/remember, /forget, /list, /quit）
 ./build/mokv-llama --model /path/to/model.gguf
 ```
 

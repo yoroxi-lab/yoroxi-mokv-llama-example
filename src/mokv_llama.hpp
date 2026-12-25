@@ -33,8 +33,9 @@ public:
         const std::string& store_dir,
         int n_ctx = 4096,
         int n_gpu_layers = 99,
-        RouterConfig rcfg = {}
-    ) : store_dir_(store_dir), router_(rcfg) {
+        RouterConfig rcfg = {},
+        int kv_capacity = 1024
+    ) : store_dir_(store_dir), router_(rcfg), kv_capacity_(kv_capacity) {
         std::filesystem::create_directories(store_dir_);
         llama_backend_init();
 
@@ -46,7 +47,7 @@ public:
 
         llama_context_params cparams = llama_context_default_params();
         cparams.n_ctx = n_ctx;
-        cparams.n_batch = 512;
+        cparams.n_batch = 2048;
         cparams.n_seq_max = 4;  // seq 0 = active prompt/decode, seq 1 = remember, seq 2 = expert mount staging
         cparams.kv_unified = true;  // unified KV buffer required for zero-copy llama_memory_seq_cp()
         ctx_ = llama_init_from_model(model_, cparams);
@@ -160,13 +161,18 @@ public:
 
     const MoKVRouter& router() const { return router_; }
 
+    void set_kv_capacity(int cap) { kv_capacity_ = cap; }
+    void set_top_k(int k) { router_.set_top_k(k); }
+
     // Prefill-immutable generation: prompt prefix [0..L1-1] is prefilled ONCE into seq 0,
     // and MoKV dynamically mounts shifted .mokv_kv experts at [L1..L1+mem_len-1] during decode.
+    // If forced_expert_ids is non-empty, mounts those exact IDs (for retriever-agnostic Dense+MoKV evals).
     GenerateResult generate(
         const std::string& user_prompt,
         int max_tokens = 48,
         bool mokv_on = true,
-        const std::string& ns = "default"
+        const std::string& ns = "default",
+        const std::vector<std::string>& forced_expert_ids = {}
     ) {
         using clk = std::chrono::steady_clock;
         GenerateResult res;
@@ -223,6 +229,7 @@ public:
             mem_len = 0;
 
             for (const auto& eid : new_ids) {
+                if (mem_len >= kv_capacity_) break;
                 const ExpertEntry* ex = router_.get(eid);
                 if (!ex) continue;
                 llama_memory_seq_rm(mem, 2, -1, -1);
@@ -232,13 +239,18 @@ public:
                     scratch_toks.data(), scratch_toks.size(), &n_loaded_toks
                 );
                 if (bytes == 0 || n_loaded_toks == 0) continue;
+                int avail = kv_capacity_ - mem_len;
+                int take = std::min(static_cast<int>(n_loaded_toks), avail);
+                if (take < static_cast<int>(n_loaded_toks)) {
+                    llama_memory_seq_rm(mem, 2, take, -1);
+                }
                 int shift_delta = L1 + mem_len;
                 // Native llama.cpp orthogonal RoPE shift R(p + delta) = R(delta) R(p)
                 llama_memory_seq_add(mem, 2, 0, -1, shift_delta);
                 // Zero-copy mount into seq 0
-                llama_memory_seq_cp(mem, 2, 0, shift_delta, shift_delta + static_cast<int>(n_loaded_toks));
+                llama_memory_seq_cp(mem, 2, 0, shift_delta, shift_delta + take);
                 llama_memory_seq_rm(mem, 2, -1, -1);
-                mem_len += static_cast<int>(n_loaded_toks);
+                mem_len += take;
             }
             res.mount_ms += std::chrono::duration<double, std::milli>(clk::now() - t_m0).count();
 
@@ -265,7 +277,10 @@ public:
         const int n_vocab = llama_vocab_n_tokens(vocab_);
         for (int step = 0; step < max_tokens; ++step) {
             std::vector<std::string> new_ids;
-            if (mokv_on && router_.size() > 0) {
+            if (!forced_expert_ids.empty()) {
+                new_ids = forced_expert_ids;
+                res.used_experts = forced_expert_ids;
+            } else if (mokv_on && router_.size() > 0) {
                 auto dec = router_.route(
                     step == 0 ? query_toks : rolling,
                     prompt_toks, ns, &dstate, step == 0
@@ -327,6 +342,7 @@ private:
     const llama_vocab* vocab_ = nullptr;
     llama_context* ctx_ = nullptr;
     MoKVRouter router_;
+    int kv_capacity_ = 1024;
     uint64_t id_counter_ = 0;
 };
 
