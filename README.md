@@ -129,6 +129,10 @@ Raw JSON: [`benchmarks/raw/benchmark_squad_v11_500q_gemma4_e4b.json`](benchmarks
 
 ---
 
+## Acknowledgments
+
+This repository is an **example MoKV integration built on top of [`ggml-org/llama.cpp`](https://github.com/ggml-org/llama.cpp)** (pinned unmodified as a submodule at commit [`5090ef28`](https://github.com/ggml-org/llama.cpp/commit/5090ef2882aa8c665218b633b840ef48afd186c0)). It is not an official `llama.cpp` release. We deeply thank Georgi Gerganov, the GGML team, and all `llama.cpp` contributors for building such a clean, fast, and extensible open-source inference engine — please visit the [upstream `llama.cpp` repository](https://github.com/ggml-org/llama.cpp) for the official project and latest releases.
+
 ## License
 
 MIT License — see [`LICENSE`](LICENSE).

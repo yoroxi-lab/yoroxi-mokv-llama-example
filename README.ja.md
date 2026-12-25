@@ -129,6 +129,10 @@ cmake --build build --target mokv-llama -j
 
 ---
 
+## 謝辞・クレジット
+
+本リポジトリは、**[`ggml-org/llama.cpp`](https://github.com/ggml-org/llama.cpp)**（検証済みコミット [`5090ef28`](https://github.com/ggml-org/llama.cpp/commit/5090ef2882aa8c665218b633b840ef48afd186c0) を未改変のサブモジュールとして参照）の上に構築した **MoKV 統合サンプル実装** であり、`llama.cpp` の公式リリースではありません。素晴らしいオープンソース推論エンジンを開発・公開されている Georgi Gerganov 氏、GGML チーム、およびすべての `llama.cpp` コントリビューターの皆様に深く感謝いたします。公式の最新版については [上流 `llama.cpp` リポジトリ](https://github.com/ggml-org/llama.cpp) をご参照ください。
+
 ## ライセンス
 
 MIT License（[`LICENSE`](LICENSE) を参照）。
