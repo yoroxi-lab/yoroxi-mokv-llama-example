@@ -2,15 +2,26 @@
 
 [日本語版 README (README.ja.md)](README.ja.md) | [Core MoKV Repo](https://github.com/yoroxi-lab/yoroxi-mokv) | [MoKV Prefill Repo](https://github.com/yoroxi-lab/yoroxi-mokv-prefill)
 
-**Native C++20 MoKV (Mixture of KV) + $O(L)$ Block Prefill integrated with upstream [`llama.cpp`](https://github.com/ggml-org/llama.cpp)** — zero patches to `llama.cpp` internals, built purely on `libllama`'s public C API!
+**Give your existing `llama.cpp` GGUF models external memory without lengthening your prompts — fast native C++20 speed, zero patches to `llama.cpp`.**
 
-> **Upstream Contributions Welcome**: This reference implementation is MIT-licensed. If you are interested in bringing native MoKV support (e.g., into `llama-server` or `llama-cli`) to upstream `llama.cpp`, you are welcome to submit a PR upstream at your own discretion (attribution to `yoroxi-mokv` is appreciated).
+> **Which MoKV repo should I use?**
+> - **Want to try in Python / OpenAI API server?** → [`yoroxi-mokv`](https://github.com/yoroxi-lab/yoroxi-mokv)
+> - **Want fast native GGUF (`llama.cpp`) on your GPU/CPU?** → **This repo (`yoroxi-mokv-llama-example`)**
+> - **Want to read long 8K–32K+ documents on small VRAM without OOM?** → [`yoroxi-mokv-prefill`](https://github.com/yoroxi-lab/yoroxi-mokv-prefill)
+
+## Key Benefits
+
+1. **Works With Your Existing GGUF Models**: Just pass any `.gguf` file and run `--demo` to see MoKV remember new facts, ignore unrelated questions, and forget on command in under a minute.
+2. **Faster Than RAG on Real Documents**: Keeps prompts short (`+0` extra document tokens), running **`1.60×` faster** than Dense Embedding RAG on 500-question SQuAD v1.1 (`78.7 s` vs `126.1 s`) at native C++ GPU speed (`80–490 tok/s`).
+3. **Zero Patches to `llama.cpp`**: Built purely on upstream `llama.cpp`'s public C API (`third_party/llama.cpp` pinned to verified commit [`5090ef28`](https://github.com/ggml-org/llama.cpp/commit/5090ef2882aa8c665218b633b840ef48afd186c0)).
+
+> **Upstream Contributions Welcome**: MIT-licensed. If you want to bring native MoKV support (e.g., into `llama-server` or `llama-cli`) to upstream `llama.cpp`, you are welcome to submit a PR upstream at your own discretion (attribution to `yoroxi-mokv` is appreciated).
 >
 > **Storage Format Note**: `mokv-llama` persists expert snapshots as `.mokv_kv` using `llama.cpp`'s native `llama_state_seq_save_file` API (separate from Python `yoroxi-mokv`'s `YRNKV002` `.mokv` binary format).
 
 ---
 
-## How It Works (Zero-Patch Upstream `llama.cpp` Integration)
+## How It Works (For Developers: Zero-Patch `llama.cpp` C API)
 
 | MoKV Operation | Native `llama.cpp` Public C API | Benefit |
 |---|---|---|
@@ -98,7 +109,7 @@ Raw JSONs: [`benchmarks/raw/benchmark_qwen3_0.6b.json`](benchmarks/raw/benchmark
 
 ### 3. Unbiased Public Dataset — 48-Article 500-Q Stanford SQuAD v1.1 (`Gemma-4-E4B-it-Q4_K_M`, 2,560 C++ GPU Queries)
 
-Raw JSON: [`benchmarks/raw/benchmark_squad_v11_500q_gemma4_e4b.json`](benchmarks/raw/benchmark_squad_v11_500q_gemma4_e4b.json)
+Raw JSON: [`benchmarks/raw/benchmark_squad_v11_500q_gemma4_e4b.json`](benchmarks/raw/benchmark_squad_v11_500q_gemma4_e4b.json) | Reproduction script: [`scripts/benchmark_squad_v11_500q.py`](scripts/benchmark_squad_v11_500q.py)
 
 | Condition | Substring Acc (500 Q) | Token F1 | Unrelated FP (20 Q) | Mean Prompt Tok | Mean Mount | 500-Q Wall Time |
 |---|---:|---:|---:|---:|---:|---:|
@@ -108,7 +119,7 @@ Raw JSON: [`benchmarks/raw/benchmark_squad_v11_500q_gemma4_e4b.json`](benchmarks
 | **`4_mokv_dense_kv`** (`all-MiniLM-L6-v2` → KV) | `331/500 (66.2%)` | **`44.8` (`+16.4`)** | `20/20` | **`26.8` (`+0%`)** | `7.82 ms` | **`78.89 s` (`1.60×` faster)** |
 | **`5_mokv_dense_zgate_kv`** (Dense + Z-Gate → KV) | `331/500 (66.2%)` | **`44.4` (`+16.0`)** | **`6/20` (`-70%`)** | **`26.8` (`+0%`)** | **`7.61 ms`** | **`79.58 s` (`1.59×` faster)** |
 
-*(\*Across 500 Wikipedia paragraphs spanning all 48 articles — zero article-order bias — MoKV runs **`1.60×` faster than Dense Embedding RAG** and beats it by **`+16.0..+19.1` Token F1** at `+0` prompt tokens, while Dense RAG retains a `+6.2%` edge on Substring Accuracy. Adding a Z-Gate to Dense retrieval cuts unrelated-query false positives by **`-70%` (`20/20 → 6/20`)** with zero accuracy loss. The minimal C++ lexical router does not yet include Python `yoroxi-mokv`'s `log10(N)` `min_raw` floor, which causes `19/20` lexical FP when general-knowledge nouns appear across 500 Wikipedia paragraphs.)*
+*(\*Across 500 Wikipedia paragraphs spanning all 48 articles — zero article-order bias — MoKV runs **`1.60×` faster than Dense Embedding RAG** at `+0` prompt tokens, while Dense RAG retains a `+6.2%` edge on Substring Accuracy. Note on Token F1: when the full paragraph is pasted into the prompt (`2_dense_embedding_rag`), `Gemma-4-E4B` tends to produce longer explanatory sentences, lowering F1 precision (`28.4`), whereas MoKV outputs shorter direct answers (`44.4–47.5`). Adding a Z-Gate to Dense retrieval cuts unrelated-query false positives by **`-70%` (`20/20 → 6/20`)** with zero accuracy loss. The minimal C++ lexical router does not yet include Python `yoroxi-mokv`'s `log10(N)` `min_raw` floor, which causes `19/20` lexical FP when general-knowledge nouns appear across 500 Wikipedia paragraphs.)*
 
 ### 4. $O(L)$ `--block-prefill` (`Gemma-4-E4B-it-Q4_K_M`, 20 Blocks)
 

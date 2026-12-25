@@ -2,15 +2,26 @@
 
 [English README (README.md)](README.md) | [MoKV 本体リポジトリ](https://github.com/yoroxi-lab/yoroxi-mokv) | [MoKV Prefill リポジトリ](https://github.com/yoroxi-lab/yoroxi-mokv-prefill)
 
-**上流 [`llama.cpp`](https://github.com/ggml-org/llama.cpp) の公開 C API のみで動作する、ネイティブ C++20 MoKV（Mixture of KV）＋ $O(L)$ ブロック Prefill の参考実装**です（`llama.cpp` 本体へのフォークパッチ不要！）。
+**普段お使いの `llama.cpp`（GGUF モデル）のまま、プロンプトを長くせずに外部資料を覚えさせて高速に答えられる、ネイティブ C++20 実装です（`llama.cpp` 本体へのパッチ不要）。**
 
-> **上流への PR・統合について**: 本プロジェクトは MIT ライセンスで公開しています。もし興味のある方がいれば、ご自身の責任のうえ上流 `llama.cpp`（例：`llama-server` や `llama-cli` へのネイティブ統合など）へ PR を出していただいて構いません（`yoroxi-mokv` へのクレジット表記を歓迎します）。
+> **どのリポジトリを使えばいい？**
+> - **Python や OpenAI 互換サーバーで気軽に試したい** → [`yoroxi-mokv`](https://github.com/yoroxi-lab/yoroxi-mokv)
+> - **普段の GGUF モデル（`llama.cpp`）で高速に動かしたい** → **このリポジトリ（`yoroxi-mokv-llama-example`）**
+> - **少ない VRAM で 8K〜32K+ の長文を OOM せずに速く読みたい** → [`yoroxi-mokv-prefill`](https://github.com/yoroxi-lab/yoroxi-mokv-prefill)
+
+## 何が嬉しいのか？
+
+1. **手持ちの GGUF モデルでそのまま試せる**: `.gguf` ファイルを 1 つ指定して `--demo` を実行するだけで、記憶・想起・無関係質問のスルー・即時忘却まで 1 分で体験できます。
+2. **実文書では RAG より高速**: プロンプトを増やさず（`+0` トークン）、500 問の SQuAD v1.1 評価で Dense Embedding RAG より **`1.60×` 高速**（`78.7 秒` vs `126.1 秒`）、ネイティブ GPU 速度（`80〜490 tok/s`）で動作します。
+3. **`llama.cpp` 本体への改造ゼロ**: 上流 `llama.cpp` の公開 C API のみで動作します（`third_party/llama.cpp` を検証済みコミット [`5090ef28`](https://github.com/ggml-org/llama.cpp/commit/5090ef2882aa8c665218b633b840ef48afd186c0) に固定済み）。
+
+> **上流への PR・統合について**: MIT ライセンスで公開しています。もし興味のある方がいれば、ご自身の責任のうえ上流 `llama.cpp`（例：`llama-server` や `llama-cli` へのネイティブ統合など）へ PR を出していただいて構いません（`yoroxi-mokv` へのクレジット表記を歓迎します）。
 >
 > **保存フォーマットに関する注記**: `mokv-llama` は `llama.cpp` 標準の `llama_state_seq_save_file` API による `.mokv_kv` スナップショットを使用しており、Python 版 `yoroxi-mokv` の `YRNKV002`（`.mokv`）とは別フォーマットです。
 
 ---
 
-## 仕組み（パッチ不要・上流 `llama.cpp` ネイティブ統合）
+## 仕組み（開発者向け：パッチ不要の `llama.cpp` C API 統合）
 
 | MoKV 操作 | 使用する `llama.cpp` 公開 C API | メリット |
 |---|---|---|
@@ -98,7 +109,7 @@ cmake --build build --target mokv-llama -j
 
 ### 3. 偏りのない公開データセット — 全 48 記事・500 問 Stanford SQuAD v1.1（`Gemma-4-E4B-it-Q4_K_M`, 計 2,560 C++ GPU クエリ）
 
-生 JSON：[`benchmarks/raw/benchmark_squad_v11_500q_gemma4_e4b.json`](benchmarks/raw/benchmark_squad_v11_500q_gemma4_e4b.json)
+生 JSON：[`benchmarks/raw/benchmark_squad_v11_500q_gemma4_e4b.json`](benchmarks/raw/benchmark_squad_v11_500q_gemma4_e4b.json) | 再現スクリプト：[`scripts/benchmark_squad_v11_500q.py`](scripts/benchmark_squad_v11_500q.py)
 
 | 条件 | Substring 正答率 (500 問) | Token F1 | 無関係 FP (20 問) | 平均 Prompt tok | 平均マウント | 500 問総時間 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -108,7 +119,7 @@ cmake --build build --target mokv-llama -j
 | **`4_mokv_dense_kv`**（`all-MiniLM-L6-v2` → KV） | `331/500 (66.2%)` | **`44.8`（`+16.4`）** | `20/20` | **`26.8`（`+0%`）** | `7.82 ms` | **`78.89 s`（`1.60×` 高速）** |
 | **`5_mokv_dense_zgate_kv`**（Dense + Z-Gate → KV） | `331/500 (66.2%)` | **`44.4`（`+16.0`）** | **`6/20`（`-70%`）** | **`26.8`（`+0%`）** | **`7.61 ms`** | **`79.58 s`（`1.59×` 高速）** |
 
-*（\*全 48 記事に均等分散した 500 問で、MoKV は Dense Embedding RAG 比 **`1.60×` 高速**・**Token F1 で `+16.0〜+19.1` ポイント上回り**（プロンプト `+0` tok）、Substring 正答率では Dense RAG が `+6.2%` 上回る結果となりました。Dense 検索に Z-Gate を足すと正答率を一切落とさず無関係 FP を **`-70%`（`20/20 → 6/20`）** 削減できます。なお、最小構成の C++ 字面ルーターには Python 版の `log10(N)` 下限ゲートが未実装のため、500 段落の Wikipedia に対する一般常識語での字面 FP が `19/20` 出ています。）*
+*（\*全 48 記事に均等分散した 500 問で、MoKV は Dense Embedding RAG 比 **`1.60×` 高速**（プロンプト `+0` tok）、Substring 正答率では Dense RAG が `+6.2%` 上回る結果となりました。Token F1 に関する注記：段落全文をプロンプトに貼る `2_dense_embedding_rag` では `Gemma-4-E4B` が段落の説明文ごと長めに回答する傾向があるため F1 の Precision が下がり（`28.4`）、短く直接答えた MoKV が `44.4〜47.5` となっています。Dense 検索に Z-Gate を足すと正答率を一切落とさず無関係 FP を **`-70%`（`20/20 → 6/20`）** 削減できます。なお、最小構成の C++ 字面ルーターには Python 版の `log10(N)` 下限ゲートが未実装のため、500 段落の Wikipedia に対する一般常識語での字面 FP が `19/20` 出ています。）*
 
 ### 4. $O(L)$ `--block-prefill`（`Gemma-4-E4B-it-Q4_K_M`, 20 ブロック）
 
