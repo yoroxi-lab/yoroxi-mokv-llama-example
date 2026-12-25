@@ -8,11 +8,12 @@
 > - **Python や OpenAI 互換サーバーで気軽に試したい** → [`yoroxi-mokv`](https://github.com/yoroxi-lab/yoroxi-mokv)
 > - **普段の GGUF モデル（`llama.cpp`）で高速に動かしたい** → **このリポジトリ（`yoroxi-mokv-llama-example`）**
 > - **少ない VRAM で 8K〜32K+ の長文を OOM せずに速く読みたい** → [`yoroxi-mokv-prefill`](https://github.com/yoroxi-lab/yoroxi-mokv-prefill)
+> - **Hybrid Linear+Full Attention（2-bit MoE）の最小 PoC を見たい** → [`yoroxi-mokv-strata-example`](https://github.com/yoroxi-lab/yoroxi-mokv-strata-example)
 
 ## 何が嬉しいのか？
 
 1. **手持ちの GGUF モデルでそのまま試せる**: `.gguf` ファイルを 1 つ指定して `--demo` を実行するだけで、記憶・想起・無関係質問のスルー・即時忘却まで 1 分で体験できます。
-2. **実文書では RAG より高速**: プロンプトを増やさず（`+0` トークン）、500 問の SQuAD v1.1 評価で Dense Embedding RAG より **`1.60×` 高速**（`78.7 秒` vs `126.1 秒`）、ネイティブ GPU 速度（`80〜490 tok/s`）で動作します。
+2. **実文書では RAG より高速（精度・FP トレードオフ明記）**: プロンプトを増やさず（`+0` トークン）、500 問の SQuAD v1.1 評価で Dense Embedding RAG より **`1.60×` 高速**（`78.7 秒` vs `126.1 秒`）、ネイティブ GPU 速度（`80〜490 tok/s`）で動作します。※トレードオフ：500 問ベンチでは Substring Accuracy が Dense RAG 比 `-6.2 pt`（`66.4%` vs `72.6%`）、Unrelated FP が Dense + Z-Gate で `6/20 (30%)`（Z-Gate なしで `19/20`）となります（詳細は下の表を参照）。
 3. **`llama.cpp` 本体への改造ゼロ**: 上流 `llama.cpp` の公開 C API のみで動作します（`third_party/llama.cpp` を検証済みコミット [`5090ef28`](https://github.com/ggml-org/llama.cpp/commit/5090ef2882aa8c665218b633b840ef48afd186c0) に固定済み）。
 
 > **上流への PR・統合について**: MIT ライセンスで公開しています。もし興味のある方がいれば、ご自身の責任のうえ上流 `llama.cpp`（例：`llama-server` や `llama-cli` へのネイティブ統合など）へ PR を出していただいて構いません（`yoroxi-mokv` へのクレジット表記を歓迎します）。

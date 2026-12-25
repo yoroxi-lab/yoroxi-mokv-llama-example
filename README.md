@@ -8,11 +8,12 @@
 > - **Want to try in Python / OpenAI API server?** → [`yoroxi-mokv`](https://github.com/yoroxi-lab/yoroxi-mokv)
 > - **Want fast native GGUF (`llama.cpp`) on your GPU/CPU?** → **This repo (`yoroxi-mokv-llama-example`)**
 > - **Want to read long 8K–32K+ documents on small VRAM without OOM?** → [`yoroxi-mokv-prefill`](https://github.com/yoroxi-lab/yoroxi-mokv-prefill)
+> - **Want a minimal Hybrid Linear+Full Attention (2-bit MoE) PoC?** → [`yoroxi-mokv-strata-example`](https://github.com/yoroxi-lab/yoroxi-mokv-strata-example)
 
 ## Key Benefits
 
 1. **Works With Your Existing GGUF Models**: Just pass any `.gguf` file and run `--demo` to see MoKV remember new facts, ignore unrelated questions, and forget on command in under a minute.
-2. **Faster Than RAG on Real Documents**: Keeps prompts short (`+0` extra document tokens), running **`1.60×` faster** than Dense Embedding RAG on 500-question SQuAD v1.1 (`78.7 s` vs `126.1 s`) at native C++ GPU speed (`80–490 tok/s`).
+2. **Faster Than RAG on Real Documents (With Explicit Accuracy/FP Trade-off)**: Keeps prompts short (`+0` extra document tokens), running **`1.60×` faster** than Dense Embedding RAG on 500-question SQuAD v1.1 (`78.7 s` vs `126.1 s`) at native C++ GPU speed (`80–490 tok/s`). *Trade-off*: on this 500-Q benchmark, Substring Accuracy is `-6.2 pt` lower than Dense Embedding RAG (`66.4%` vs `72.6%`) and Unrelated FP is `6/20 (30%)` with Dense + Z-Gate (`19/20` without Z-Gate) — see the full table below.
 3. **Zero Patches to `llama.cpp`**: Built purely on upstream `llama.cpp`'s public C API (`third_party/llama.cpp` pinned to verified commit [`5090ef28`](https://github.com/ggml-org/llama.cpp/commit/5090ef2882aa8c665218b633b840ef48afd186c0)).
 
 > **Upstream Contributions Welcome**: MIT-licensed. If you want to bring native MoKV support (e.g., into `llama-server` or `llama-cli`) to upstream `llama.cpp`, you are welcome to submit a PR upstream at your own discretion (attribution to `yoroxi-mokv` is appreciated).

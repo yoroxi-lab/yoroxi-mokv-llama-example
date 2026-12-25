@@ -1,0 +1,4 @@
+# Optional Python dependencies for scripts/benchmark_squad_v11_500q.py
+numpy>=1.24
+datasets>=2.18
+sentence-transformers>=3.0
