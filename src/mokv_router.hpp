@@ -30,6 +30,7 @@ struct ExpertEntry {
     std::string id;
     std::string ns = "default";
     std::string source;
+    std::string raw_text;
     std::string kv_path;
     int32_t seq_len = 0;
     uint64_t created_seq = 0;

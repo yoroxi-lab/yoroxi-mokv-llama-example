@@ -124,6 +124,7 @@ public:
         entry.id = id;
         entry.ns = ns;
         entry.source = source;
+        entry.raw_text = text;
         entry.kv_path = kv_path;
         entry.seq_len = static_cast<int32_t>(body_toks.size());
         router_.add_expert(std::move(entry), body_toks);

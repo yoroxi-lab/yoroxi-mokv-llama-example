@@ -39,10 +39,13 @@ cmake --build build --target mokv-llama -j
 # 1) 組み込み 5 ステップ検証（mokv_off -> mokv_on -> 想起 -> 無関係 0% FP -> 削除後忘却）
 ./build/mokv-llama --model /path/to/model.gguf --demo
 
-# 2) 任意の長文ファイルに対する O(L) ブロック Prefill ＋ +0 トークン質問
+# 2) 組み込み C++ 3 条件ベンチマーク（no_memory vs rag_prompt vs mokv_on、20 知識＋10 無関係）
+./build/mokv-llama --model /path/to/model.gguf --bench --bench-out benchmarks/raw/benchmark_out.json
+
+# 3) 任意の長文ファイルに対する O(L) ブロック Prefill ＋ +0 トークン質問
 ./build/mokv-llama --model /path/to/model.gguf --block-prefill ./long_doc.txt --prompt "What is the melting point?"
 
-# 3) 対話 REPL（/remember, /forget, /list, /quit）
+# 4) 対話 REPL（/remember, /forget, /list, /quit）
 ./build/mokv-llama --model /path/to/model.gguf
 ```
 
@@ -65,7 +68,22 @@ cmake --build build --target mokv-llama -j
 | | `4. mokv_on`（無関係） | 17 | 0.00 ms | 54.2 tok/s | **0 (0% FP)** | `Paris.` (✓) |
 | | `5. mokv_on`（削除後） | 25 | 0.00 ms | 86.5 tok/s | **0** | `1,850°C.`（即時完全忘却 ✓） |
 
-### 2. $O(L)$ `--block-prefill`（`Gemma-4-E4B-it-Q4_K_M`, 20 ブロック）
+### 2. C++ 3 条件ベンチマーク（`--bench`, 20 知識＋10 無関係＝計 30 問）
+
+生 JSON：[`benchmarks/raw/benchmark_qwen3_0.6b.json`](benchmarks/raw/benchmark_qwen3_0.6b.json) | [`benchmarks/raw/benchmark_gemma4_e4b.json`](benchmarks/raw/benchmark_gemma4_e4b.json)
+
+| モデル（GGUF, 20 件記憶化時間） | 条件 | 知識想起 | 無関係 FP | 平均 Prompt tok | Prefill | マウント | Decode 速度 | 総時間 (30問) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| **`Qwen3-0.6B-Q5_K_M`** (`169.3 ms`) | `1_no_memory` | 0/20 (0%) | 0/10 | 21.77 | 1.15 ms | 0.00 ms | 482.28 tok/s | 1.53 s |
+| | `2_rag_prompt`（同一ルーター） | 20/20 (100%) | 1/10 | 36.63 (+68%) | 0.39 ms | 0.00 ms | 477.25 tok/s | 1.52 s |
+| | **`3_mokv_on`（`.mokv_kv`）** | **19/20 (95%)** | 1/10 | **21.77 (+0%)** | **0.39 ms** | **2.01 ms** | **456.42 tok/s** | **1.59 s** |
+| **`Gemma-4-E4B-it-Q4_K_M`** (`279.1 ms`) | `1_no_memory` | 0/20 (0%) | 0/10 | 21.27 | 1.76 ms | 0.00 ms | 82.53 tok/s | 2.60 s |
+| | `2_rag_prompt`（同一ルーター） | 20/20 (100%) | 1/10 | 36.27 (+71%) | 0.83 ms | 0.00 ms | 79.83 tok/s | 2.47 s |
+| | **`3_mokv_on`（`.mokv_kv`）** | **20/20 (100%)** | 1/10 | **21.27 (+0%)** | **0.82 ms** | **4.45 ms** | **83.70 tok/s（最速）** | **2.94 s** |
+
+*（注：無関係 FP `1/10` は同一 C++ ルーターを共有する `2_rag_prompt` と `3_mokv_on` で完全に一致しています。`Gemma-4-E4B-it-Q4_K_M` では、MoKV は **`20/20 (100%)` 想起**を `+0` プロンプトトークンで達成し、Decode スループット（`83.70` vs `79.83 tok/s`）でも RAG を上回りました。）*
+
+### 3. $O(L)$ `--block-prefill`（`Gemma-4-E4B-it-Q4_K_M`, 20 ブロック）
 
 - 256 トークン × 20 ブロックの長文中間（`Reactor Solis-88 → 412 seconds`）を $O(L)$ 独立エンコード。
 - 質問時 **`ptok = 24`（`+0` コンテキスト）**・**`mount = 7.63 ms`**・**`experts = 1`** → **`412 seconds.` (✓)**！

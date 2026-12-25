@@ -1,0 +1,10 @@
+{
+  "benchmark": "cpp_llama_3way_30q",
+  "model": "gemma-4-E4B-it-uncensored-Q4_K_M.gguf",
+  "encode_20_experts_ms": 279.143,
+  "results": [
+    {"condition": "1_no_memory", "knowledge_acc": "0/20", "unrelated_fp": "0/10", "mean_prompt_tokens": 21.267, "mean_prefill_ms": 1.761, "mean_mount_ms": 0.000, "mean_decode_tok_s": 82.530, "total_wall_s": 2.600},
+    {"condition": "2_rag_prompt", "knowledge_acc": "20/20", "unrelated_fp": "1/10", "mean_prompt_tokens": 36.267, "mean_prefill_ms": 0.832, "mean_mount_ms": 0.000, "mean_decode_tok_s": 79.830, "total_wall_s": 2.472},
+    {"condition": "3_mokv_on", "knowledge_acc": "20/20", "unrelated_fp": "1/10", "mean_prompt_tokens": 21.267, "mean_prefill_ms": 0.818, "mean_mount_ms": 4.450, "mean_decode_tok_s": 83.699, "total_wall_s": 2.942}
+  ]
+}

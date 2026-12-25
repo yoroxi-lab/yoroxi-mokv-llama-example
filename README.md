@@ -39,10 +39,13 @@ cmake --build build --target mokv-llama -j
 # 1) Built-in 5-step verification (mokv_off -> mokv_on -> recall -> 0% FP -> post-forget)
 ./build/mokv-llama --model /path/to/model.gguf --demo
 
-# 2) O(L) Block Prefill on any long file + query at +0 prompt tokens
+# 2) Built-in 3-way C++ benchmark (no_memory vs rag_prompt vs mokv_on, 20 knowledge + 10 unrelated)
+./build/mokv-llama --model /path/to/model.gguf --bench --bench-out benchmarks/raw/benchmark_out.json
+
+# 3) O(L) Block Prefill on any long file + query at +0 prompt tokens
 ./build/mokv-llama --model /path/to/model.gguf --block-prefill ./long_doc.txt --prompt "What is the melting point?"
 
-# 3) Interactive REPL (/remember, /forget, /list, /quit)
+# 4) Interactive REPL (/remember, /forget, /list, /quit)
 ./build/mokv-llama --model /path/to/model.gguf
 ```
 
@@ -65,7 +68,22 @@ cmake --build build --target mokv-llama -j
 | | `4. mokv_on` (unrelated) | 17 | 0.00 ms | 54.2 tok/s | **0 (0% FP)** | `Paris.` (✓) |
 | | `5. mokv_on` (post-forget) | 25 | 0.00 ms | 86.5 tok/s | **0** | `1,850°C.` (exact unlearning ✓) |
 
-### 2. $O(L)$ `--block-prefill` (`Gemma-4-E4B-it-Q4_K_M`, 20 Blocks)
+### 2. 3-Way C++ Benchmark (`--bench`, 20 Knowledge + 10 Unrelated = 30 Queries)
+
+Raw JSONs: [`benchmarks/raw/benchmark_qwen3_0.6b.json`](benchmarks/raw/benchmark_qwen3_0.6b.json) | [`benchmarks/raw/benchmark_gemma4_e4b.json`](benchmarks/raw/benchmark_gemma4_e4b.json)
+
+| Model (GGUF, 20-Expert Encode) | Condition | Knowledge Recall | Unrelated FP | Mean Prompt Tok | Prefill | Mount | Decode Speed | Total Wall (30q) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| **`Qwen3-0.6B-Q5_K_M`** (`169.3 ms`) | `1_no_memory` | 0/20 (0%) | 0/10 | 21.77 | 1.15 ms | 0.00 ms | 482.28 tok/s | 1.53 s |
+| | `2_rag_prompt` (same router) | 20/20 (100%) | 1/10 | 36.63 (+68%) | 0.39 ms | 0.00 ms | 477.25 tok/s | 1.52 s |
+| | **`3_mokv_on` (`.mokv_kv`)** | **19/20 (95%)** | 1/10 | **21.77 (+0%)** | **0.39 ms** | **2.01 ms** | **456.42 tok/s** | **1.59 s** |
+| **`Gemma-4-E4B-it-Q4_K_M`** (`279.1 ms`) | `1_no_memory` | 0/20 (0%) | 0/10 | 21.27 | 1.76 ms | 0.00 ms | 82.53 tok/s | 2.60 s |
+| | `2_rag_prompt` (same router) | 20/20 (100%) | 1/10 | 36.27 (+71%) | 0.83 ms | 0.00 ms | 79.83 tok/s | 2.47 s |
+| | **`3_mokv_on` (`.mokv_kv`)** | **20/20 (100%)** | 1/10 | **21.27 (+0%)** | **0.82 ms** | **4.45 ms** | **83.70 tok/s (fastest)** | **2.94 s** |
+
+*(Note: `1/10` unrelated FP is identical between `2_rag_prompt` and `3_mokv_on` because both use the exact same C++ router. On `Gemma-4-E4B-it-Q4_K_M`, `3_mokv_on` matches `20/20 (100%)` recall at `+0` prompt tokens with **higher decode throughput (`83.70` vs `79.83 tok/s`)** than prompt-injected RAG.)*
+
+### 3. $O(L)$ `--block-prefill` (`Gemma-4-E4B-it-Q4_K_M`, 20 Blocks)
 
 - Encoded 20 fixed `256`-token blocks with a mid-document needle (`Reactor Solis-88 → 412 seconds`).
 - Query at **`ptok = 24` (`+0` context tokens)**, **`mount = 7.63 ms`**, **`experts = 1`** → **`412 seconds.` (✓)**!

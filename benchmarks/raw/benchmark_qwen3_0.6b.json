@@ -1,0 +1,10 @@
+{
+  "benchmark": "cpp_llama_3way_30q",
+  "model": "Qwen3-0.6B-Q5_K_M.gguf",
+  "encode_20_experts_ms": 169.323,
+  "results": [
+    {"condition": "1_no_memory", "knowledge_acc": "0/20", "unrelated_fp": "0/10", "mean_prompt_tokens": 21.767, "mean_prefill_ms": 1.152, "mean_mount_ms": 0.000, "mean_decode_tok_s": 482.276, "total_wall_s": 1.529},
+    {"condition": "2_rag_prompt", "knowledge_acc": "20/20", "unrelated_fp": "1/10", "mean_prompt_tokens": 36.633, "mean_prefill_ms": 0.391, "mean_mount_ms": 0.000, "mean_decode_tok_s": 477.250, "total_wall_s": 1.523},
+    {"condition": "3_mokv_on", "knowledge_acc": "19/20", "unrelated_fp": "1/10", "mean_prompt_tokens": 21.767, "mean_prefill_ms": 0.390, "mean_mount_ms": 2.009, "mean_decode_tok_s": 456.423, "total_wall_s": 1.591}
+  ]
+}
