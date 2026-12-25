@@ -1,0 +1,5 @@
+build/
+*.mokv_kv
+*.bin
+.cache/
+tmp/
